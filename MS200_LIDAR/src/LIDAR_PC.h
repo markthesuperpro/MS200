@@ -1,5 +1,6 @@
 #ifndef __LIDAR_PC_H__
 #define __LIDAR_PC_H__
+#define LIDAR_POINT_MAX 360
 
 #include <assert.h>
 #include <stdbool.h>
@@ -11,9 +12,9 @@ typedef struct LIDAR_Base LIDAR_Base_t;
 
 typedef struct
 {
-    uint16_t Distance_Mm;
-    uint8_t Intensity;
-} LIDAR_Point_t;
+    uint16_t Size;
+    uint16_t Distance_Mm[LIDAR_POINT_MAX];
+} LIDAR_Scan_t;
 
 typedef struct
 {
