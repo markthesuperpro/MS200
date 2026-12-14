@@ -86,31 +86,90 @@ static esp_err_t ESPLIDAR_ParsePackage(const uint8_t *buf, MS200_Package_t *pack
 //更新扫描数据
 static void ESPLIDAR_UpdateScan(ESPLIDAR_Class_t *class)
 {
-    uint16_t step_angle = 0;
+    const uint16_t start = class->package.Start_Angle;
+
+    // Detect the transition from the end of one
+    // revolution to the beginning of the next.
+    if (class->angle_initialized &&
+        class->previous_start_angle > 30000U &&
+        start < 6000U)
+    {
+        if (class->scan_primed)
+        {
+            // The previous writing buffer is now complete.
+            class->ready_index = class->write_index;
+            class->has_new_scan = true;
+        }
+        else
+        {
+            // Discard the first partial revolution.
+            class->scan_primed = true;
+        }
+
+        // Change the active buffer.
+        class->write_index ^= 1U;
+
+        // Clear only the distance array.
+        memset(
+            class->scan[class->write_index].Distance_Mm,
+            0,
+            sizeof(class->scan[class->write_index].Distance_Mm)
+        );
+
+        class->scan[class->write_index].Size =
+            LIDAR_POINT_MAX;
+    }
+
+    class->previous_start_angle = start;
+    class->angle_initialized = true;
 
     if (class->package.Count <= 1)
     {
         return;
     }
 
-    if (class->package.End_Angle > class->package.Start_Angle)
+    uint16_t step_angle;
+
+    if (class->package.End_Angle >
+        class->package.Start_Angle)
     {
-        step_angle = (class->package.End_Angle - class->package.Start_Angle) / (class->package.Count - 1);//计算角度间隔
+        step_angle =
+            (class->package.End_Angle -
+             class->package.Start_Angle) /
+            (class->package.Count - 1);
     }
-    else//处理结束角度小于起始角度的情况，注意数据包中的角度单位是0.01°
+    else
     {
-        step_angle = (36000 + class->package.End_Angle - class->package.Start_Angle) / (class->package.Count - 1);//计算角度间隔
+        step_angle =
+            (36000U +
+             class->package.End_Angle -
+             class->package.Start_Angle) /
+            (class->package.Count - 1);
     }
 
-    for (uint8_t i = 0; i < class->package.Count; i++)//处理每一个点的数据
-    {
-        uint16_t angle = ((class->package.Start_Angle + i * step_angle) / 100) % LIDAR_POINT_MAX;//计算真实角度，单位转化为°
-        class->scan.Points[angle].Distance_Mm = class->package.Points[i].Distance;//对应角度的距离
-        class->scan.Points[angle].Intensity = class->package.Points[i].Intensity;//对应角度的强度
-    }
+    LIDAR_Scan_t *scan =
+        &class->scan[class->write_index];
 
-    class->scan.Size = LIDAR_POINT_MAX;
-    class->has_new_scan = true;
+    for (uint8_t i = 0; i < class->package.Count; i++)
+    {
+        const uint32_t angle_cd =
+            ((uint32_t)class->package.Start_Angle +
+             (uint32_t)i * step_angle) % 36000U;
+
+        uint16_t angle =
+            (uint16_t)(
+                (angle_cd * LIDAR_POINT_MAX + 18000U) /
+                36000U
+            );
+
+        if (angle >= LIDAR_POINT_MAX)
+        {
+            angle = 0;
+        }
+
+        scan->Distance_Mm[angle] =
+            class->package.Points[i].Distance;
+    }
 }
 
 //重置接收缓冲区
@@ -236,16 +295,30 @@ static void ESPLIDAR_GetScan(LIDAR_Base_t *self, LIDAR_Scan_t *scan)
         return;
     }
 
-    *scan = class->scan;
+    const uint8_t index =
+        class->has_new_scan
+            ? class->ready_index
+            : class->write_index;
+
+    *scan = class->scan[index];
 }
 
 void ESPLIDAR_Init(ESPLIDAR_Class_t *self, const char *name)
 {
     self->base.name = name;
     self->base.ops = &ESP_LIDAR_Ops;
-    memset(self->rx_protocol_buf, 0, sizeof(self->rx_protocol_buf));
-    memset(&self->package, 0, sizeof(self->package));
-    memset(&self->scan, 0, sizeof(self->scan));
-    self->scan.Size = LIDAR_POINT_MAX;
+
+    memset(self->scan, 0, sizeof(self->scan));
+
+    self->scan[0].Size = LIDAR_POINT_MAX;
+    self->scan[1].Size = LIDAR_POINT_MAX;
+
+    self->write_index = 0;
+    self->ready_index = 1;
+
+    self->previous_start_angle = 0;
+
+    self->angle_initialized = false;
+    self->scan_primed = false;
     self->has_new_scan = false;
 }
