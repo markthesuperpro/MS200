@@ -8,18 +8,10 @@
 
 typedef struct LIDAR_Base LIDAR_Base_t;
 
-#define LIDAR_POINT_MAX 360
-
 typedef struct
 {
     uint16_t Size;
     uint16_t Distance_Mm[LIDAR_POINT_MAX];
-} LIDAR_Scan_t;
-
-typedef struct
-{
-    uint16_t Size;
-    LIDAR_Point_t Points[LIDAR_POINT_MAX];
 } LIDAR_Scan_t;
 
 typedef struct
