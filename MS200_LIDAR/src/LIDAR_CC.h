@@ -3,7 +3,6 @@
 
 #include <stdbool.h>
 #include <stdint.h>
-
 #include "LIDAR_PC.h"
 
 #define MS200_HEAD_1          0xAA  //数据包头1,用于最开始的上电后会辅出一次SN码；
@@ -37,9 +36,17 @@ typedef struct __attribute__((packed))//数据包结构体
 typedef struct
 {
     LIDAR_Base_t base;
+
     uint8_t rx_protocol_buf[MS200_BUF_MAX];
-    MS200_Package_t package;//当前数据包
-    LIDAR_Scan_t scan;
+    MS200_Package_t package;
+
+    LIDAR_Scan_t scan[2];
+    uint8_t write_index;
+    uint8_t ready_index;
+
+    uint16_t previous_start_angle;
+    bool angle_initialized;
+    bool scan_primed;
     bool has_new_scan;
 } ESPLIDAR_Class_t;
 
